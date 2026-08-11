@@ -557,7 +557,7 @@ async function cargarTalleres() {
                 </div>
                 <div class="taller-card-precio">$${t.precio} <span>UYU</span></div>
                 <div class="taller-card-cupo${agotado ? " agotado" : ""}">${cupoTexto}</div>
-                <a class="btn btn-primary" href="/inscripcion.html?taller=${encodeURIComponent(t.id)}">
+                <a class="btn btn-primary" href="/inscripcion?taller=${encodeURIComponent(t.id)}">
                     ${agotado ? "Anotarme en lista de espera →" : "Inscribirme →"}
                 </a>
                 <a class="taller-card-whatsapp" href="https://wa.me/59891243290?text=${consultaMsg}" target="_blank" rel="noopener">

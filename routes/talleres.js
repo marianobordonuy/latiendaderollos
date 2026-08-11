@@ -227,7 +227,7 @@ router.get("/confirmacion", (req, res) => {
             pending: { titulo: "Pago pendiente",           texto: "Tu pago está siendo procesado. Te confirmamos por email.", color: "#c07a00" },
             failure: { titulo: "Pago rechazado",           texto: "Hubo un problema con el pago. Podés intentarlo de nuevo.", color: "#c0392b" }
         },
-        volverA: "/taller.html"
+        volverA: "/taller"
     }))
 })
 

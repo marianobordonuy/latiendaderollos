@@ -59,6 +59,17 @@ app.get(["/panel", "/panel.html"], (req, res) => {
     res.sendFile(path.join(__dirname, "public", "panel.html"))
 })
 
+// URLs "limpias" para las páginas públicas (ej. /imprimir en vez de
+// /imprimir.html) — el .html de siempre sigue andando (lo sirve
+// express.static más abajo), esto solo agrega la versión sin extensión.
+// Van antes de los routers de API porque algunos (ej. talleresRouter) tienen
+// su propio GET "/" montado en el mismo path (la API pública de talleres
+// responde en /taller) y si esto fuera después, nunca se alcanzaría.
+const paginasPublicas = ["imprimir", "taller", "inscripcion", "status", "estacion"]
+app.get(paginasPublicas.map(p => `/${p}`), (req, res) => {
+    res.sendFile(path.join(__dirname, "public", `${req.path.slice(1)}.html`))
+})
+
 /* =========================
    RUTAS API
 ========================= */
