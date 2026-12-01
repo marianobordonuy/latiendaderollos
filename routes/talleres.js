@@ -60,13 +60,24 @@ router.put("/", auth, (req, res) => {
 })
 
 // Un checkout abandonado (nunca llega el pago) no debe ocupar el cupo para
-// siempre — se libera pasado este tiempo si sigue en PENDIENTE_PAGO.
+// siempre — se libera pasado este tiempo si sigue en PENDIENTE_PAGO. La
+// preferencia de MP vence en el mismo plazo (ver expiration_date_to más
+// abajo): si no venciera, alguien podría pagar después de liberado el cupo
+// y se vendería un lugar de más.
 const CHECKOUT_ABANDONADO_MS = 30 * 60 * 1000 // 30 min
+
+// Pagos iniciados pero sin acreditar (ej. Abitab/RedPagos: el ticket se
+// genera en el checkout y se paga días después). Mientras estén así, el
+// lugar sigue reservado. Si el ticket vence, MP avisa con "cancelled" y
+// recién ahí se libera.
+const PAGOS_EN_CURSO = ["PENDING", "IN_PROCESS", "AUTHORIZED"]
 
 function cuposOcupados(orders, tallerId) {
     return orders.filter(o => {
         if (o.tipo !== "taller" || o.taller_id !== tallerId || o.status === "CANCELADO") return false
-        if (o.status === "PENDIENTE_PAGO" && Date.now() - new Date(o.created_at).getTime() > CHECKOUT_ABANDONADO_MS) {
+        if (o.status === "PENDIENTE_PAGO"
+            && !PAGOS_EN_CURSO.includes(o.payment_status)
+            && Date.now() - new Date(o.created_at).getTime() > CHECKOUT_ABANDONADO_MS) {
             return false
         }
         return true
@@ -138,7 +149,13 @@ router.post("/inscripcion", inscripcionLimiter, async (req, res) => {
                     pending: `${process.env.APP_URL}/taller/confirmacion?status=pending&pedido=${pedidoId}`
                 },
                 auto_return:      "approved",
-                notification_url: `${process.env.APP_URL}/api/talleres/webhook`
+                notification_url: `${process.env.APP_URL}/api/talleres/webhook`,
+                // Mismo plazo que CHECKOUT_ABANDONADO_MS: pasado ese tiempo
+                // el cupo ya no está reservado, así que MP no debe aceptar
+                // el pago.
+                expires:              true,
+                expiration_date_from: new Date().toISOString(),
+                expiration_date_to:   new Date(Date.now() + CHECKOUT_ABANDONADO_MS).toISOString()
             }
         })
 

@@ -767,6 +767,13 @@ input[type=file] { display:none; }
 
 <script>
 
+/* Escapa texto para meterlo en innerHTML / atributos. Todo dato que venga
+   de un formulario (cliente o admin) tiene que pasar por acá: sin esto, un
+   nombre tipo <img onerror=...> ejecuta código con la sesión de admin. */
+function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
+}
+
 /* TABS */
 function showTab(name, el) {
     document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"))
@@ -823,7 +830,7 @@ async function createOrder() {
         <div class="result-badge">
             <div class="label">Orden creada</div>
             <div class="code">${data.public_code}</div>
-            <div class="twin">Twin: ${data.twin_check || "—"}</div>
+            <div class="twin">Twin: ${esc(data.twin_check || "—")}</div>
         </div>`;
 
     ["twin","name","email","phone","roll"].forEach(id => document.getElementById(id).value = "");
@@ -853,12 +860,12 @@ async function loadOrders() {
             </div>
             ${estaEstancada(order) ? `<div class="stale-badge">⚠ Sin cambios hace ${diasSinCambios(order)} días</div>` : ""}
             <div class="order-meta">
-                <div class="meta-row"><span class="meta-label">Twin</span><span class="meta-value">${order.twin_check || "—"}</span></div>
-                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${order.client.name}</span></div>
-                <div class="meta-row"><span class="meta-label">Rollo</span><span class="meta-value">${order.film.roll}</span></div>
-                <div class="meta-row"><span class="meta-label">Proceso</span><span class="meta-value">${order.film.process}</span></div>
-                <div class="meta-row"><span class="meta-label">Calidad</span><span class="meta-value">${order.film.quality}</span></div>
-                <div class="meta-row"><span class="meta-label">Entrega</span><span class="meta-value">${order.delivery_date || "—"}</span></div>
+                <div class="meta-row"><span class="meta-label">Twin</span><span class="meta-value">${esc(order.twin_check || "—")}</span></div>
+                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${esc(order.client.name)}</span></div>
+                <div class="meta-row"><span class="meta-label">Rollo</span><span class="meta-value">${esc(order.film.roll)}</span></div>
+                <div class="meta-row"><span class="meta-label">Proceso</span><span class="meta-value">${esc(order.film.process)}</span></div>
+                <div class="meta-row"><span class="meta-label">Calidad</span><span class="meta-value">${esc(order.film.quality)}</span></div>
+                <div class="meta-row"><span class="meta-label">Entrega</span><span class="meta-value">${esc(order.delivery_date || "—")}</span></div>
                 <div class="meta-row"><span class="meta-label">Pago</span><span class="meta-value payment-${order.payment_status}">${order.payment_status}</span></div>
                 ${order.scan_link ? `<div class="meta-row"><span class="meta-label">Scans</span><a class="scan-link" href="${order.scan_link}" target="_blank">Descargar ZIP</a></div>` : ""}
             </div>
@@ -1094,11 +1101,11 @@ async function loadImpresiones() {
             <div class="order-meta">
                 <div class="meta-row">
                     <span class="meta-label">Cliente</span>
-                    <span class="meta-value">${p.client.nombre}</span>
+                    <span class="meta-value">${esc(p.client.nombre)}</span>
                 </div>
                 <div class="meta-row">
                     <span class="meta-label">Email</span>
-                    <span class="meta-value" style="font-size:11px">${p.client.email}</span>
+                    <span class="meta-value" style="font-size:11px">${esc(p.client.email)}</span>
                 </div>
                 <div class="meta-row">
                     <span class="meta-label">Entrega</span>
@@ -1115,7 +1122,7 @@ async function loadImpresiones() {
                 ${p.nota ? `
                 <div class="meta-row">
                     <span class="meta-label">Nota</span>
-                    <span class="meta-value" style="font-size:11px;opacity:.6">${p.nota}</span>
+                    <span class="meta-value" style="font-size:11px;opacity:.6">${esc(p.nota)}</span>
                 </div>` : ""}
             </div>
 
@@ -1123,8 +1130,8 @@ async function loadImpresiones() {
                 <div class="meta-label" style="margin-bottom:6px">Copias</div>
                 ${(p.items || []).map(item => `
                     <div class="imp-item-row">
-                        <span>${item.qty} × ${item.size} cm</span>
-                        <span style="opacity:.5">${item.name}</span>
+                        <span>${esc(item.qty)} × ${esc(item.size)} cm</span>
+                        <span style="opacity:.5">${esc(item.name)}</span>
                     </div>
                 `).join("")}
             </div>
@@ -1137,7 +1144,7 @@ async function loadImpresiones() {
                         <a class="imp-foto-link"
                            href="/api/imprimir/foto/${encodeURIComponent(f.key)}"
                            target="_blank">
-                            ${f.name}
+                            ${esc(f.name)}
                         </a>
                     `).join("")}
                 </div>
@@ -1305,15 +1312,15 @@ async function loadTallerInscripciones(talleresDisponibles) {
                     ${o.status}
                 </div>
             </div>
-            <div style="font-weight:700;font-size:15px;margin-bottom:10px">${o.taller_snapshot?.nombre || o.taller_id}</div>
+            <div style="font-weight:700;font-size:15px;margin-bottom:10px">${esc(o.taller_snapshot?.nombre || o.taller_id)}</div>
             <div class="order-meta">
-                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${o.client.nombre}</span></div>
-                <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" style="font-size:11px">${o.client.email}</span></div>
-                <div class="meta-row"><span class="meta-label">Teléfono</span><span class="meta-value">${o.client.telefono || "—"}</span></div>
+                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${esc(o.client.nombre)}</span></div>
+                <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" style="font-size:11px">${esc(o.client.email)}</span></div>
+                <div class="meta-row"><span class="meta-label">Teléfono</span><span class="meta-value">${esc(o.client.telefono || "—")}</span></div>
                 <div class="meta-row"><span class="meta-label">Pago</span><span class="meta-value payment-${o.payment_status}">${o.payment_status}</span></div>
                 <div class="meta-row"><span class="meta-label">Total</span><span class="meta-value">$${o.total} UYU</span></div>
-                ${o.inscripcion?.nivel ? `<div class="meta-row"><span class="meta-label">Nivel</span><span class="meta-value">${o.inscripcion.nivel}</span></div>` : ""}
-                ${o.inscripcion?.camara ? `<div class="meta-row"><span class="meta-label">Cámara</span><span class="meta-value" style="font-size:11px">${o.inscripcion.camara}</span></div>` : ""}
+                ${o.inscripcion?.nivel ? `<div class="meta-row"><span class="meta-label">Nivel</span><span class="meta-value">${esc(o.inscripcion.nivel)}</span></div>` : ""}
+                ${o.inscripcion?.camara ? `<div class="meta-row"><span class="meta-label">Cámara</span><span class="meta-value" style="font-size:11px">${esc(o.inscripcion.camara)}</span></div>` : ""}
             </div>
             <div class="order-controls">
                 <div class="control-row">
@@ -1332,7 +1339,7 @@ async function loadTallerInscripciones(talleresDisponibles) {
                 <button class="btn-update" onclick="verificarPagoTaller('${o.id}')">Verificar pago con MP</button>` : ""}
                 <div class="control-row">
                     <select id="taller-mover-${o.id}">
-                        ${talleresDisponibles.filter(t => t.activo !== false || t.id === o.taller_id).map(t => `<option value="${t.id}" ${t.id===o.taller_id?"selected":""}>${t.nombre}${t.activo===false?" (inactivo)":""}</option>`).join("")}
+                        ${talleresDisponibles.filter(t => t.activo !== false || t.id === o.taller_id).map(t => `<option value="${esc(t.id)}" ${t.id===o.taller_id?"selected":""}>${esc(t.nombre)}${t.activo===false?" (inactivo)":""}</option>`).join("")}
                     </select>
                     <button class="btn-update" onclick="moverTaller('${o.id}')">Mover</button>
                 </div>
@@ -1412,10 +1419,10 @@ async function loadTallerEspera() {
                 <div class="status-badge status-RECEIVED">EN ESPERA</div>
             </div>
             <div class="order-meta">
-                <div class="meta-row"><span class="meta-label">Taller</span><span class="meta-value">${o.taller_snapshot?.nombre || o.taller_id}</span></div>
-                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${o.client.nombre}</span></div>
-                <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" style="font-size:11px">${o.client.email}</span></div>
-                <div class="meta-row"><span class="meta-label">Teléfono</span><span class="meta-value">${o.client.telefono || "—"}</span></div>
+                <div class="meta-row"><span class="meta-label">Taller</span><span class="meta-value">${esc(o.taller_snapshot?.nombre || o.taller_id)}</span></div>
+                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${esc(o.client.nombre)}</span></div>
+                <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" style="font-size:11px">${esc(o.client.email)}</span></div>
+                <div class="meta-row"><span class="meta-label">Teléfono</span><span class="meta-value">${esc(o.client.telefono || "—")}</span></div>
             </div>
             <div class="order-controls">
                 ${tel ? `<a class="btn-update" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${msg}">Contactar por WhatsApp</a>` : ""}
@@ -1453,31 +1460,31 @@ function renderTallerConfig() {
             <div class="taller-config-grid">
                 <div class="full">
                     <label>ID (único)</label>
-                    <input value="${t.id || ""}" oninput="tallerConfigCache[${i}].id=this.value">
+                    <input value="${esc(t.id || "")}" oninput="tallerConfigCache[${i}].id=this.value">
                 </div>
                 <div class="full">
                     <label>Nombre</label>
-                    <input value="${t.nombre || ""}" oninput="tallerConfigCache[${i}].nombre=this.value">
+                    <input value="${esc(t.nombre || "")}" oninput="tallerConfigCache[${i}].nombre=this.value">
                 </div>
                 <div>
                     <label>Fecha (texto a mostrar)</label>
-                    <input value="${t.fecha || ""}" oninput="tallerConfigCache[${i}].fecha=this.value">
+                    <input value="${esc(t.fecha || "")}" oninput="tallerConfigCache[${i}].fecha=this.value">
                 </div>
                 <div>
                     <label>Fecha de inicio (para ordenar)</label>
-                    <input type="date" value="${t.fecha_inicio || ""}" oninput="tallerConfigCache[${i}].fecha_inicio=this.value">
+                    <input type="date" value="${esc(t.fecha_inicio || "")}" oninput="tallerConfigCache[${i}].fecha_inicio=this.value">
                 </div>
                 <div>
                     <label>Horario</label>
-                    <input value="${t.horario || ""}" oninput="tallerConfigCache[${i}].horario=this.value">
+                    <input value="${esc(t.horario || "")}" oninput="tallerConfigCache[${i}].horario=this.value">
                 </div>
                 <div>
                     <label>Lugar</label>
-                    <input value="${t.lugar || ""}" oninput="tallerConfigCache[${i}].lugar=this.value">
+                    <input value="${esc(t.lugar || "")}" oninput="tallerConfigCache[${i}].lugar=this.value">
                 </div>
                 <div>
                     <label>Ciudad</label>
-                    <input value="${t.ciudad || ""}" oninput="tallerConfigCache[${i}].ciudad=this.value">
+                    <input value="${esc(t.ciudad || "")}" oninput="tallerConfigCache[${i}].ciudad=this.value">
                 </div>
                 <div>
                     <label>Cupo</label>
@@ -1489,11 +1496,11 @@ function renderTallerConfig() {
                 </div>
                 <div>
                     <label>Duración</label>
-                    <input value="${t.duracion || ""}" oninput="tallerConfigCache[${i}].duracion=this.value">
+                    <input value="${esc(t.duracion || "")}" oninput="tallerConfigCache[${i}].duracion=this.value">
                 </div>
                 <div class="full">
                     <label>Incluye</label>
-                    <input value="${t.incluye || ""}" oninput="tallerConfigCache[${i}].incluye=this.value">
+                    <input value="${esc(t.incluye || "")}" oninput="tallerConfigCache[${i}].incluye=this.value">
                 </div>
             </div>
             <div class="taller-config-checkbox">
@@ -1632,9 +1639,9 @@ async function loadServicios() {
                 </div>
             </div>
             <div class="order-meta">
-                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${s.client.nombre}</span></div>
-                <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" style="font-size:11px">${s.client.email}</span></div>
-                <div class="meta-row"><span class="meta-label">Concepto</span><span class="meta-value">${s.concepto}</span></div>
+                <div class="meta-row"><span class="meta-label">Cliente</span><span class="meta-value">${esc(s.client.nombre)}</span></div>
+                <div class="meta-row"><span class="meta-label">Email</span><span class="meta-value" style="font-size:11px">${esc(s.client.email)}</span></div>
+                <div class="meta-row"><span class="meta-label">Concepto</span><span class="meta-value">${esc(s.concepto)}</span></div>
                 <div class="meta-row"><span class="meta-label">Pago</span><span class="meta-value payment-${s.payment_status}">${s.payment_status}</span></div>
                 <div class="meta-row"><span class="meta-label">Monto</span><span class="meta-value">$${s.total} UYU</span></div>
             </div>
