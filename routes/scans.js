@@ -6,7 +6,7 @@ import path from "path"
 import crypto from "crypto"
 import { streamZip } from "../lib/zip.js"
 import { uploadToR2, BUCKETS } from "../lib/s3.js"
-import { loadOrders, saveOrders } from "../lib/storage.js"
+import { findOrdersByCodigoOTwin, getOrder, saveOrder } from "../lib/storage.js"
 import { sendScansReady } from "../lib/email.js"
 import { sendSms, formatearTelefonoUY } from "../lib/sms.js"
 import { auth } from "../lib/auth.js"
@@ -89,10 +89,7 @@ router.post("/", auth, uploadLimiter, upload.array("files"), async (req, res) =>
         // Vincular a orden
         let linkedOrder = null
         if (orderCode) {
-            const orders = loadOrders()
-            linkedOrder  = orders.find(
-                o => o.public_code === orderCode || o.twin_check === orderCode
-            )
+            linkedOrder = findOrdersByCodigoOTwin(orderCode)[0] || null
             if (!linkedOrder) scanLog("order_code no encontrado:", orderCode)
             else              scanLog("vinculado a orden:", linkedOrder.public_code)
         }
@@ -123,8 +120,8 @@ router.post("/", auth, uploadLimiter, upload.array("files"), async (req, res) =>
         // está entregado, queda pendiente solo el retiro físico del negativo.
         let order = null
         if (linkedOrder) {
-            const orders = loadOrders()
-            order = orders.find(o => o.public_code === linkedOrder.public_code)
+            // Se relee: la subida a R2 tarda, y mientras tanto la orden pudo cambiar.
+            order = getOrder(linkedOrder.id)
             if (order) {
                 order.scan_link  = link
                 order.updated_at = new Date()
@@ -133,7 +130,7 @@ router.post("/", auth, uploadLimiter, upload.array("files"), async (req, res) =>
                     order.timeline = order.timeline || []
                     order.timeline.push({ status: "READY", date: new Date() })
                 }
-                saveOrders(orders)
+                saveOrder(order)
             }
         }
 

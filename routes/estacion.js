@@ -1,7 +1,7 @@
 import { Router } from "express"
 import crypto from "crypto"
 import rateLimit from "express-rate-limit"
-import { loadOrders, saveOrders } from "../lib/storage.js"
+import { findOrdersByCodigoOTwin, saveOrder } from "../lib/storage.js"
 import { ORDER_STATUSES } from "../lib/orderStatuses.js"
 
 const router = Router()
@@ -75,16 +75,14 @@ router.get("/session", estacionAuth, (req, res) => {
 ========================= */
 
 // Solo pedidos de rollo (sin tipo) tienen twin_check; se ignoran impresión/taller.
-function buscarOrden(orders, twin) {
-    const candidatos = orders.filter(o =>
-        !o.tipo && (o.twin_check === twin || o.public_code === twin)
-    )
+function buscarOrden(twin) {
+    const candidatos = findOrdersByCodigoOTwin(twin, { soloRollos: true })
     if (candidatos.length === 0) return null
     return candidatos.find(o => o.status !== "DELIVERED") || candidatos[candidatos.length - 1]
 }
 
 router.get("/orden/:twin", estacionAuth, (req, res) => {
-    const order = buscarOrden(loadOrders(), req.params.twin.trim())
+    const order = buscarOrden(req.params.twin.trim())
     if (!order) return res.status(404).json({ error: "No encontrado" })
 
     const idx = STATUSES.indexOf(order.status)
@@ -101,8 +99,7 @@ router.get("/orden/:twin", estacionAuth, (req, res) => {
 })
 
 router.put("/orden/:twin/avanzar", estacionAuth, (req, res) => {
-    const orders = loadOrders()
-    const order  = buscarOrden(orders, req.params.twin.trim())
+    const order  = buscarOrden(req.params.twin.trim())
     if (!order) return res.status(404).json({ error: "No encontrado" })
 
     const idx = STATUSES.indexOf(order.status)
@@ -114,7 +111,7 @@ router.put("/orden/:twin/avanzar", estacionAuth, (req, res) => {
     order.updated_at = new Date()
     order.timeline    = order.timeline || []
     order.timeline.push({ status: order.status, date: new Date() })
-    saveOrders(orders)
+    saveOrder(order)
 
     const idx2 = STATUSES.indexOf(order.status)
     res.json({

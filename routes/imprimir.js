@@ -3,7 +3,7 @@ import multer from "multer"
 import rateLimit from "express-rate-limit"
 import { MercadoPagoConfig, Preference } from "mercadopago"
 import fs from "fs"
-import { loadOrders, saveOrders, loadPrecios, precioUnitario } from "../lib/storage.js"
+import { getOrderDeTipo, insertOrder, saveOrder, deleteOrder, loadPrecios, precioUnitario } from "../lib/storage.js"
 import { uploadToR2, BUCKETS } from "../lib/s3.js"
 import { sendImpresionConfirmada, sendImpresionLista } from "../lib/email.js"
 import { auth } from "../lib/auth.js"
@@ -105,14 +105,13 @@ router.put("/:id/status", auth, async (req, res) => {
     if (!IMPRESION_STATUSES.includes(req.body.status)) {
         return res.status(400).json({ error: "status inválido" })
     }
-    const orders = loadOrders()
-    const order  = orders.find(o => o.id === req.params.id && o.tipo === "impresion")
+    const order  = getOrderDeTipo(req.params.id, "impresion")
     if (!order) return res.status(404).json({ error: "Pedido no encontrado" })
 
     const prevStatus = order.status
     order.status     = req.body.status
     order.updated_at = new Date()
-    saveOrders(orders)
+    saveOrder(order)
 
     if (req.body.status === "LISTO" && prevStatus !== "LISTO" && order.client.email) {
         try {
@@ -127,11 +126,9 @@ router.put("/:id/status", auth, async (req, res) => {
 
 /* DELETE (protegido) */
 router.delete("/:id", auth, (req, res) => {
-    const orders = loadOrders()
-    const index  = orders.findIndex(o => o.id === req.params.id && o.tipo === "impresion")
-    if (index === -1) return res.status(404).json({ error: "Pedido no encontrado" })
-    orders.splice(index, 1)
-    saveOrders(orders)
+    const order = getOrderDeTipo(req.params.id, "impresion")
+    if (!order) return res.status(404).json({ error: "Pedido no encontrado" })
+    deleteOrder(order.id)
     res.json({ deleted: true })
 })
 
@@ -197,8 +194,7 @@ router.post("/pedido", pedidoLimiter, subirFotos, async (req, res) => {
         const fotoLinks = resultados.filter(Boolean)
 
         // Guardar pedido
-        const orders = loadOrders()
-        orders.push({
+        insertOrder({
             id:          pedidoId,
             tipo:        "impresion",
             public_code: pedidoId,
@@ -210,7 +206,6 @@ router.post("/pedido", pedidoLimiter, subirFotos, async (req, res) => {
             created_at:     new Date(),
             updated_at:     new Date()
         })
-        saveOrders(orders)
 
         // Crear preferencia MP
         const preference = new Preference(mp)

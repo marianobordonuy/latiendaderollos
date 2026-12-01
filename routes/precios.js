@@ -1,8 +1,36 @@
 import { Router } from "express"
-import { loadPrecios, savePrecios } from "../lib/storage.js"
+import { loadPrecios, savePrecios, loadPreciosRollos, savePreciosRollos, PROCESOS_ROLLO, CALIDADES_ROLLO } from "../lib/storage.js"
 import { auth } from "../lib/auth.js"
 
 const router = Router()
+
+/* PRECIOS DE REVELADO DE ROLLOS (protegido — solo los usa el dashboard
+   para completar el precio al cargar una orden) */
+router.get("/rollos", auth, (req, res) => {
+    res.json(loadPreciosRollos())
+})
+
+router.put("/rollos", auth, (req, res) => {
+    const body = req.body
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return res.status(400).json({ error: "Body inválido" })
+    }
+    // Se arma un objeto nuevo solo con los procesos/calidades conocidos, en
+    // vez de guardar el body tal cual (no se cuela nada extra).
+    const precios = {}
+    for (const p of PROCESOS_ROLLO) {
+        precios[p] = {}
+        for (const c of CALIDADES_ROLLO) {
+            const v = body[p]?.[c]
+            if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+                return res.status(400).json({ error: `Precio inválido para ${p} ${c}` })
+            }
+            precios[p][c] = Math.round(v * 100) / 100
+        }
+    }
+    savePreciosRollos(precios)
+    res.json(precios)
+})
 
 /* GET PRECIOS (público) */
 router.get("/", (req, res) => {

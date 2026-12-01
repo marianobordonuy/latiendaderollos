@@ -1,8 +1,9 @@
 import { Router } from "express"
-import { loadOrders, saveOrders, generateHexCode } from "../lib/storage.js"
+import { getOrderByCode, listOrders, insertOrder, saveOrder, deleteOrder, generateHexCode, transaction } from "../lib/storage.js"
 import { sendOrdenRecibida } from "../lib/email.js"
 import { auth } from "../lib/auth.js"
 import { ORDER_STATUSES } from "../lib/orderStatuses.js"
+import { MEDIOS_PAGO } from "../lib/caja.js"
 
 const router = Router()
 
@@ -17,13 +18,24 @@ function fechaEntregaDefault() {
     return d.toISOString().slice(0, 10)
 }
 
+// Precio de una orden de rollo: vacío = sin precio todavía (se completa
+// después desde la tarjeta de la orden). Devuelve undefined si es inválido.
+function parsearPrecio(v) {
+    if (v === undefined || v === null || v === "") return null
+    const n = Number(v)
+    if (!Number.isFinite(n) || n < 0) return undefined
+    return Math.round(n * 100) / 100
+}
+
 /* CREATE ORDER */
 router.post("/", (req, res) => {
-    const orders = loadOrders()
+    const total = parsearPrecio(req.body.total)
+    if (total === undefined) return res.status(400).json({ error: "Precio inválido" })
+
     const order  = {
         id:           `LAB-${Date.now()}`,
         twin_check:   req.body.twin_check,
-        public_code:  generateHexCode(orders.map(o => o.public_code)),
+        public_code:  generateHexCode(),
         client: {
             name:  req.body.name,
             email: req.body.email,
@@ -34,6 +46,7 @@ router.post("/", (req, res) => {
             process: req.body.process,
             quality: req.body.quality
         },
+        total,
         status:         "RECEIVED",
         payment_status: "UNPAID",
         delivery_date:  req.body.delivery_date || fechaEntregaDefault(),
@@ -41,8 +54,7 @@ router.post("/", (req, res) => {
         created_at:     new Date(),
         updated_at:     new Date()
     }
-    orders.push(order)
-    saveOrders(orders)
+    insertOrder(order)
 
     // Email automático al cliente
     if (order.client.email) {
@@ -60,11 +72,7 @@ router.post("/", (req, res) => {
    servicio filtran por el campo tipo; "rollo" son las órdenes de rollo,
    que no tienen tipo). Sin el parámetro, se comporta como antes: todo. */
 router.get("/", (req, res) => {
-    const orders = loadOrders()
-    const { tipo } = req.query
-    if (!tipo) return res.json(orders)
-    const filtered = tipo === "rollo" ? orders.filter(o => !o.tipo) : orders.filter(o => o.tipo === tipo)
-    res.json(filtered)
+    res.json(listOrders({ tipo: req.query.tipo || undefined }))
 })
 
 /* ACTUALIZACIÓN EN LOTE (debe ir antes de /:code/status para no colisionar con esa ruta) */
@@ -78,20 +86,21 @@ router.put("/bulk/status", (req, res) => {
         return res.status(400).json({ error: "status inválido" })
     }
 
-    const orders = loadOrders()
-    let updated = 0
-
-    for (const code of codes) {
-        const order = orders.find(o => o.public_code === code)
-        if (!order) continue
-        order.status     = status
-        order.updated_at = new Date()
-        order.timeline    = order.timeline || []
-        order.timeline.push({ status, date: new Date() })
-        updated++
-    }
-
-    saveOrders(orders)
+    // En una transacción: o se actualizan todas, o ninguna.
+    const updated = transaction(() => {
+        let n = 0
+        for (const code of codes) {
+            const order = getOrderByCode(code)
+            if (!order) continue
+            order.status     = status
+            order.updated_at = new Date()
+            order.timeline    = order.timeline || []
+            order.timeline.push({ status, date: new Date() })
+            saveOrder(order)
+            n++
+        }
+        return n
+    })
     res.json({ updated })
 })
 
@@ -100,40 +109,57 @@ router.put("/:code/status", (req, res) => {
     if (!ORDER_STATUSES.includes(req.body.status)) {
         return res.status(400).json({ error: "status inválido" })
     }
-    const orders = loadOrders()
-    const order  = orders.find(o => o.public_code === req.params.code)
+    const order = getOrderByCode(req.params.code)
     if (!order) return res.status(404).json({ error: "Order not found" })
     order.status     = req.body.status
     order.updated_at = new Date()
     order.timeline    = order.timeline || []
     order.timeline.push({ status: req.body.status, date: new Date() })
-    saveOrders(orders)
+    saveOrder(order)
     res.json(order)
 })
 
 const VALID_PAYMENT_STATUSES = ["UNPAID", "PAID"]
 
-/* UPDATE PAYMENT */
+/* UPDATE PAYMENT (órdenes de rollo) — además del estado, guarda el precio
+   y el medio de pago, y la fecha de cobro (paid_at) que usa la Caja.
+   paid_at se fija la primera vez que pasa a PAID: volver a guardar una
+   orden ya paga (ej. para corregir el precio) no le cambia el día. */
 router.put("/:code/payment", (req, res) => {
-    if (!VALID_PAYMENT_STATUSES.includes(req.body.payment_status)) {
+    const { payment_status, medio_pago } = req.body
+    if (!VALID_PAYMENT_STATUSES.includes(payment_status)) {
         return res.status(400).json({ error: "payment_status inválido" })
     }
-    const orders = loadOrders()
-    const order  = orders.find(o => o.public_code === req.params.code)
-    if (!order) return res.status(404).json({ error: "Order not found" })
-    order.payment_status = req.body.payment_status
+    if (payment_status === "PAID" && !MEDIOS_PAGO.includes(medio_pago)) {
+        return res.status(400).json({ error: "Medio de pago inválido" })
+    }
+    const total = parsearPrecio(req.body.total)
+    if (total === undefined) return res.status(400).json({ error: "Precio inválido" })
+
+    // Solo órdenes de rollo: impresión/talleres/servicios tienen su propio
+    // flujo de pago (MP / efectivo) en sus routers.
+    const order = getOrderByCode(req.params.code)
+    if (!order || order.tipo) return res.status(404).json({ error: "Order not found" })
+
+    if (payment_status === "PAID") {
+        if (order.payment_status !== "PAID") order.paid_at = new Date()
+        order.medio_pago = medio_pago
+    } else {
+        delete order.paid_at
+        delete order.medio_pago
+    }
+    if ("total" in req.body) order.total = total
+    order.payment_status = payment_status
     order.updated_at     = new Date()
-    saveOrders(orders)
+    saveOrder(order)
     res.json(order)
 })
 
 /* DELETE ORDER */
 router.delete("/:code", (req, res) => {
-    const orders = loadOrders()
-    const index  = orders.findIndex(o => o.public_code === req.params.code)
-    if (index === -1) return res.status(404).json({ error: "Order not found" })
-    orders.splice(index, 1)
-    saveOrders(orders)
+    const order = getOrderByCode(req.params.code)
+    if (!order) return res.status(404).json({ error: "Order not found" })
+    deleteOrder(order.id)
     res.json({ deleted: true })
 })
 

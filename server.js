@@ -11,8 +11,10 @@ import preciosRouter  from "./routes/precios.js"
 import talleresRouter from "./routes/talleres.js"
 import serviciosRouter from "./routes/servicios.js"
 import estacionRouter from "./routes/estacion.js"
+import cajaRouter     from "./routes/caja.js"
 import { startBackupScheduler } from "./lib/backup.js"
 import { auth } from "./lib/auth.js"
+import { db } from "./lib/storage.js"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname  = path.dirname(__filename)
@@ -85,6 +87,7 @@ app.use("/taller",       talleresRouter)  // /taller/confirmacion (back_url de M
 app.use("/api/servicios", serviciosRouter)
 app.use("/servicio",      serviciosRouter)  // /servicio/confirmacion (back_url de MP)
 app.use("/api/estacion", estacionRouter)
+app.use("/api/caja",     cajaRouter)
 app.use("/",             scansRouter)  // /d/:id y /scan-status
 
 /* =========================
@@ -111,6 +114,16 @@ app.use((err, req, res, next) => {
 
 process.on("uncaughtException",  err => console.error("UNCAUGHT:", err.message))
 process.on("unhandledRejection", err => console.error("UNHANDLED:", err?.message || err))
+
+// Fly manda SIGINT/SIGTERM en cada deploy o reinicio: se cierra la base
+// prolijamente (vuelca el WAL al archivo principal) antes de salir.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+        console.log(`${signal} recibido, cerrando la base de datos`)
+        db.close()
+        process.exit(0)
+    })
+}
 
 /* =========================
    START

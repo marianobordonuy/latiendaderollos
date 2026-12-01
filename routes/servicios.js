@@ -1,6 +1,6 @@
 import { Router } from "express"
 import { MercadoPagoConfig, Preference } from "mercadopago"
-import { loadOrders, saveOrders } from "../lib/storage.js"
+import { getOrderDeTipo, insertOrder, saveOrder, deleteOrder } from "../lib/storage.js"
 import { auth } from "../lib/auth.js"
 import { createWebhookHandler, createVerificarPagoHandler } from "../lib/mp.js"
 import { sendServicioConfirmado } from "../lib/email.js"
@@ -39,8 +39,7 @@ router.post("/crear-link", auth, async (req, res) => {
 
         const pedidoId = `SERV-${Date.now()}`
 
-        const orders = loadOrders()
-        orders.push({
+        insertOrder({
             id:          pedidoId,
             tipo:        "servicio",
             public_code: pedidoId,
@@ -53,7 +52,6 @@ router.post("/crear-link", auth, async (req, res) => {
             created_at:     new Date(),
             updated_at:     new Date()
         })
-        saveOrders(orders)
 
         const preference = new Preference(mp)
         const prefResult  = await preference.create({
@@ -125,22 +123,19 @@ router.put("/:id/status", auth, (req, res) => {
     if (!SERVICIO_STATUSES.includes(req.body.status)) {
         return res.status(400).json({ error: "status inválido" })
     }
-    const orders = loadOrders()
-    const order  = orders.find(o => o.id === req.params.id && o.tipo === "servicio")
+    const order  = getOrderDeTipo(req.params.id, "servicio")
     if (!order) return res.status(404).json({ error: "Servicio no encontrado" })
     order.status     = req.body.status
     order.updated_at = new Date()
-    saveOrders(orders)
+    saveOrder(order)
     res.json(order)
 })
 
 /* ADMIN: ELIMINAR */
 router.delete("/:id", auth, (req, res) => {
-    const orders = loadOrders()
-    const index  = orders.findIndex(o => o.id === req.params.id && o.tipo === "servicio")
-    if (index === -1) return res.status(404).json({ error: "Servicio no encontrado" })
-    orders.splice(index, 1)
-    saveOrders(orders)
+    const order = getOrderDeTipo(req.params.id, "servicio")
+    if (!order) return res.status(404).json({ error: "Servicio no encontrado" })
+    deleteOrder(order.id)
     res.json({ deleted: true })
 })
 

@@ -1,4 +1,6 @@
 node_modules
 .env
 orders.json
-uploads/
+uploads/*.db
+*.db-wal
+*.db-shm

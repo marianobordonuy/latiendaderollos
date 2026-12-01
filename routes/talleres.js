@@ -1,7 +1,7 @@
 import { Router } from "express"
 import rateLimit from "express-rate-limit"
 import { MercadoPagoConfig, Preference } from "mercadopago"
-import { loadOrders, saveOrders, loadTalleres, saveTalleres } from "../lib/storage.js"
+import { getOrderDeTipo, listOrders, insertOrder, saveOrder, deleteOrder, loadTalleres, saveTalleres } from "../lib/storage.js"
 import { auth } from "../lib/auth.js"
 import { createWebhookHandler, createVerificarPagoHandler } from "../lib/mp.js"
 import { sendTallerConfirmado } from "../lib/email.js"
@@ -27,11 +27,11 @@ const inscripcionLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 })
 
 /* LISTAR TALLERES (público) — incluye cupos_disponibles calculado */
 router.get("/", (req, res) => {
-    const talleres = loadTalleres()
-    const orders   = loadOrders()
+    const talleres     = loadTalleres()
+    const inscripciones = listOrders({ tipo: "taller" })
     res.json(talleres.map(t => ({
         ...t,
-        cupos_disponibles: Math.max(0, t.cupo - cuposOcupados(orders, t.id))
+        cupos_disponibles: Math.max(0, t.cupo - cuposOcupados(t.id, inscripciones))
     })))
 })
 
@@ -72,9 +72,9 @@ const CHECKOUT_ABANDONADO_MS = 30 * 60 * 1000 // 30 min
 // recién ahí se libera.
 const PAGOS_EN_CURSO = ["PENDING", "IN_PROCESS", "AUTHORIZED"]
 
-function cuposOcupados(orders, tallerId) {
-    return orders.filter(o => {
-        if (o.tipo !== "taller" || o.taller_id !== tallerId || o.status === "CANCELADO") return false
+function cuposOcupados(tallerId, inscripciones = listOrders({ tipo: "taller" })) {
+    return inscripciones.filter(o => {
+        if (o.taller_id !== tallerId || o.status === "CANCELADO") return false
         if (o.status === "PENDIENTE_PAGO"
             && !PAGOS_EN_CURSO.includes(o.payment_status)
             && Date.now() - new Date(o.created_at).getTime() > CHECKOUT_ABANDONADO_MS) {
@@ -99,14 +99,13 @@ router.post("/inscripcion", inscripcionLimiter, async (req, res) => {
         const taller = loadTalleres().find(t => t.id === taller_id && t.activo !== false)
         if (!taller) return res.status(404).json({ error: "Taller no encontrado" })
 
-        const orders = loadOrders()
-        if (cuposOcupados(orders, taller_id) >= taller.cupo) {
+        if (cuposOcupados(taller_id) >= taller.cupo) {
             return res.status(400).json({ error: "No quedan cupos disponibles para este taller" })
         }
 
         const pedidoId = `TALLER-${Date.now()}`
 
-        orders.push({
+        insertOrder({
             id:          pedidoId,
             tipo:        "taller",
             public_code: pedidoId,
@@ -129,7 +128,6 @@ router.post("/inscripcion", inscripcionLimiter, async (req, res) => {
             created_at:     new Date(),
             updated_at:     new Date()
         })
-        saveOrders(orders)
 
         const preference = new Preference(mp)
         const prefResult  = await preference.create({
@@ -182,10 +180,9 @@ router.post("/lista-espera", inscripcionLimiter, (req, res) => {
         const taller = loadTalleres().find(t => t.id === taller_id && t.activo !== false)
         if (!taller) return res.status(404).json({ error: "Taller no encontrado" })
 
-        const orders   = loadOrders()
         const pedidoId = `ESPERA-${Date.now()}`
 
-        orders.push({
+        insertOrder({
             id:          pedidoId,
             tipo:        "taller_espera",
             public_code: pedidoId,
@@ -205,7 +202,6 @@ router.post("/lista-espera", inscripcionLimiter, (req, res) => {
             created_at:  new Date(),
             updated_at:  new Date()
         })
-        saveOrders(orders)
 
         res.json({ ok: true })
 
@@ -217,11 +213,9 @@ router.post("/lista-espera", inscripcionLimiter, (req, res) => {
 
 /* ADMIN: ELIMINAR DE LISTA DE ESPERA */
 router.delete("/espera/:id", auth, (req, res) => {
-    const orders = loadOrders()
-    const index  = orders.findIndex(o => o.id === req.params.id && o.tipo === "taller_espera")
-    if (index === -1) return res.status(404).json({ error: "No encontrado" })
-    orders.splice(index, 1)
-    saveOrders(orders)
+    const order = getOrderDeTipo(req.params.id, "taller_espera")
+    if (!order) return res.status(404).json({ error: "No encontrado" })
+    deleteOrder(order.id)
     res.json({ deleted: true })
 })
 
@@ -270,8 +264,7 @@ router.put("/:id/payment", auth, async (req, res) => {
     if (!TALLER_PAYMENT_STATUSES.includes(nuevoEstado)) {
         return res.status(400).json({ error: "payment_status inválido" })
     }
-    const orders = loadOrders()
-    const order  = orders.find(o => o.id === req.params.id && o.tipo === "taller")
+    const order  = getOrderDeTipo(req.params.id, "taller")
     if (!order) return res.status(404).json({ error: "Inscripción no encontrada" })
 
     // Un pago ya verificado por MP nunca se pisa a mano — si hace falta
@@ -290,6 +283,16 @@ router.put("/:id/payment", auth, async (req, res) => {
     order.payment_status = nuevoEstado
     order.updated_at     = new Date()
 
+    // Para la Caja: día y medio del cobro. PAID_CASH cubre efectivo o
+    // transferencia; si no se indica, se asume efectivo.
+    if (nuevoEstado === "PAID_CASH") {
+        if (!yaEstabaPagadoCash) order.paid_at = new Date()
+        order.medio_pago = req.body.medio_pago === "TRANSFERENCIA" ? "TRANSFERENCIA" : "EFECTIVO"
+    } else {
+        delete order.paid_at
+        delete order.medio_pago
+    }
+
     if (nuevoEstado === "PAID_CASH" && order.status === "PENDIENTE_PAGO") {
         order.status = "CONFIRMADO"
     }
@@ -300,7 +303,7 @@ router.put("/:id/payment", auth, async (req, res) => {
         order.status = "PENDIENTE_PAGO"
     }
 
-    saveOrders(orders)
+    saveOrder(order)
 
     if (nuevoEstado === "PAID_CASH" && !yaEstabaPagadoCash && order.client.email) {
         try { await sendTallerConfirmado(order) } catch (e) { console.error("Error enviando email:", e.message) }
@@ -317,8 +320,7 @@ router.put("/:id/mover", auth, async (req, res) => {
     const { taller_id } = req.body
     if (!taller_id) return res.status(400).json({ error: "Falta taller_id" })
 
-    const orders = loadOrders()
-    const order  = orders.find(o => o.id === req.params.id && o.tipo === "taller")
+    const order  = getOrderDeTipo(req.params.id, "taller")
     if (!order) return res.status(404).json({ error: "Inscripción no encontrada" })
 
     // No-op: si es el mismo taller que ya tenía, no hace falta reescribir
@@ -330,7 +332,7 @@ router.put("/:id/mover", auth, async (req, res) => {
     if (!taller) return res.status(404).json({ error: "Taller no encontrado" })
     if (taller.activo === false) return res.status(400).json({ error: "Ese taller no está activo" })
 
-    if (cuposOcupados(orders, taller_id) >= taller.cupo) {
+    if (cuposOcupados(taller_id) >= taller.cupo) {
         return res.status(400).json({ error: "No quedan cupos disponibles en ese taller" })
     }
 
@@ -349,7 +351,7 @@ router.put("/:id/mover", auth, async (req, res) => {
     }
     order.total      = taller.precio
     order.updated_at = new Date()
-    saveOrders(orders)
+    saveOrder(order)
 
     // Si ya había pagado, avisarle por email del taller/fecha nuevo — si no
     // pagó todavía, no hace falta (todavía no está "confirmado" nada).
@@ -369,22 +371,19 @@ router.put("/:id/status", auth, (req, res) => {
     if (!TALLER_STATUSES.includes(req.body.status)) {
         return res.status(400).json({ error: "status inválido" })
     }
-    const orders = loadOrders()
-    const order  = orders.find(o => o.id === req.params.id && o.tipo === "taller")
+    const order  = getOrderDeTipo(req.params.id, "taller")
     if (!order) return res.status(404).json({ error: "Inscripción no encontrada" })
     order.status     = req.body.status
     order.updated_at = new Date()
-    saveOrders(orders)
+    saveOrder(order)
     res.json(order)
 })
 
 /* ADMIN: ELIMINAR */
 router.delete("/:id", auth, (req, res) => {
-    const orders = loadOrders()
-    const index  = orders.findIndex(o => o.id === req.params.id && o.tipo === "taller")
-    if (index === -1) return res.status(404).json({ error: "Inscripción no encontrada" })
-    orders.splice(index, 1)
-    saveOrders(orders)
+    const order = getOrderDeTipo(req.params.id, "taller")
+    if (!order) return res.status(404).json({ error: "Inscripción no encontrada" })
+    deleteOrder(order.id)
     res.json({ deleted: true })
 })
 

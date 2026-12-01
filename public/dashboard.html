@@ -572,6 +572,164 @@ input[type=file] { display:none; }
     opacity: .6;
 }
 
+.order-controls .control-input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #e0e0e0;
+    padding: 7px 8px;
+    font-size: 12px;
+    outline: none;
+}
+
+.order-controls .control-input:focus { border-color: #111; }
+
+/* CAJA */
+.caja-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    font-size: 12px;
+}
+
+.caja-toolbar input {
+    border: 1px solid #e0e0e0;
+    padding: 7px 8px;
+    font-size: 12px;
+    outline: none;
+}
+
+.caja-toolbar .btn-update { padding: 8px 12px; }
+.caja-toolbar .spacer { flex: 1; }
+
+.caja-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.caja-tile {
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    padding: 18px 20px;
+}
+
+.caja-tile .label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    opacity: .45;
+    margin-bottom: 8px;
+}
+
+.caja-tile .valor {
+    font-size: 26px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.caja-aviso {
+    font-size: 12px;
+    color: #c07a00;
+    border: 1px solid #f0d9a8;
+    background: #fffaf0;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+}
+
+.caja-layout {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 30px;
+    align-items: start;
+    margin-top: 30px;
+}
+
+.caja-layout .form-card { position: static; margin-bottom: 20px; }
+.caja-layout .form-card .section-title { margin-bottom: 12px; }
+
+.caja-total-preview { font-size: 12px; opacity: .55; margin: 2px 0 10px; }
+
+.caja-desglose {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+.caja-desglose > div {
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    padding: 16px 18px;
+}
+
+.caja-desglose .meta-row { padding: 3px 0; }
+.caja-desglose .meta-value { font-variant-numeric: tabular-nums; }
+
+.caja-tabla-wrap { background: #fff; border: 1px solid #e0e0e0; overflow-x: auto; }
+
+.caja-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.caja-tabla th {
+    text-align: left;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: .45;
+    padding: 12px 14px;
+    border-bottom: 1px solid #e0e0e0;
+    white-space: nowrap;
+}
+
+.caja-tabla td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f0f0f0;
+    vertical-align: top;
+}
+
+.caja-tabla tr:last-child td { border-bottom: none; }
+.caja-tabla .monto { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
+.caja-tabla .gasto { color: #c0392b; }
+.caja-tabla .nowrap { white-space: nowrap; }
+.caja-tabla .sin-precio { color: #c07a00; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+
+.caja-tabla .btn-quitar {
+    border: none;
+    background: none;
+    color: #c0392b;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 4px;
+    opacity: .5;
+}
+
+.caja-tabla .btn-quitar:hover { opacity: 1; }
+
+@media (max-width: 900px) {
+    /* minmax(0,1fr) y no 1fr: con 1fr la columna se estira al ancho mínimo
+       de la tabla de movimientos y todo el panel se sale de la pantalla
+       (la tabla ya tiene su propio scroll horizontal). */
+    .caja-layout { grid-template-columns: minmax(0, 1fr); }
+    .caja-tiles  { grid-template-columns: 1fr; }
+}
+
+/* En el celular no entran las 6 columnas: se oculta "Origen" (la
+   descripción ya dice qué es) para que el monto quede a la vista. */
+@media (max-width: 600px) {
+    .caja-tabla th:nth-child(2), .caja-tabla td:nth-child(2) { display: none; }
+    .caja-tabla th, .caja-tabla td { padding: 9px 8px; }
+}
+
 </style>
 </head>
 <body>
@@ -590,6 +748,7 @@ input[type=file] { display:none; }
         <button class="tab" onclick="showTab('precios', this)">Precios</button>
         <button class="tab" onclick="showTab('talleres', this)">Talleres</button>
         <button class="tab" onclick="showTab('servicios', this)">Servicios</button>
+        <button class="tab" onclick="showTab('caja', this)">Caja</button>
     </div>
 
     <!-- PANEL ÓRDENES -->
@@ -604,15 +763,17 @@ input[type=file] { display:none; }
                     <input id="email"    placeholder="Email" type="email" />
                     <input id="phone"    placeholder="Teléfono" />
                     <input id="roll"     placeholder="Rollo (ej: Kodak Gold 200)" />
-                    <select id="process">
+                    <select id="process" onchange="completarPrecioRollo()">
                         <option value="BW">BW — Blanco y Negro</option>
                         <option value="C41">C41 — Color</option>
                         <option value="ECN2">ECN-2 — Cine</option>
                     </select>
-                    <select id="quality">
+                    <select id="quality" onchange="completarPrecioRollo()">
                         <option value="JPG">JPG</option>
                         <option value="TIFF">TIFF</option>
                     </select>
+                    <input id="precio-rollo" type="number" min="0" step="any" placeholder="Precio (UYU)" />
+                    <div class="field-hint">Se completa con la lista de Precios; podés cambiarlo.</div>
                     <input id="delivery" type="date" />
                     <button class="btn-create" onclick="createOrder()">Crear Orden</button>
                     <div id="order-result"></div>
@@ -705,6 +866,19 @@ input[type=file] { display:none; }
 
             </div>
 
+            <div class="section-title" style="margin-top:40px">Revelado de rollos (UYU)</div>
+
+            <div class="form-card" style="position:static">
+                <div class="field-hint" style="margin:0 0 14px">Precio por proceso y calidad de escaneo. Se completa solo al cargar una orden (y se puede cambiar ahí). Dejá 0 si no tiene precio fijo.</div>
+                <div id="precios-rollos-fields">
+                    <div class="section-title" style="opacity:.3">Cargando...</div>
+                </div>
+                <button class="btn-create" onclick="guardarPreciosRollos()" style="margin-top:16px">
+                    Guardar precios de revelado
+                </button>
+                <div id="precios-rollos-result" style="margin-top:12px;font-size:12px;letter-spacing:2px;text-transform:uppercase;opacity:.6"></div>
+            </div>
+
         </div>
 
     </div>
@@ -763,6 +937,69 @@ input[type=file] { display:none; }
 
     </div>
 
+    <!-- PANEL CAJA -->
+    <div id="panel-caja" class="panel">
+
+        <div class="caja-toolbar">
+            <span>Desde</span><input type="date" id="caja-desde" onchange="loadCaja()">
+            <span>Hasta</span><input type="date" id="caja-hasta" onchange="loadCaja()">
+            <button class="btn-update" onclick="cajaPeriodo('hoy')">Hoy</button>
+            <button class="btn-update" onclick="cajaPeriodo('mes')">Este mes</button>
+            <button class="btn-update" onclick="cajaPeriodo('mes-anterior')">Mes anterior</button>
+            <span class="spacer"></span>
+            <button class="btn-update" onclick="exportarCajaCsv()">Exportar CSV</button>
+        </div>
+
+        <div class="caja-tiles">
+            <div class="caja-tile"><div class="label">Ingresos</div><div class="valor" id="caja-ingresos">—</div></div>
+            <div class="caja-tile"><div class="label">Gastos</div><div class="valor" id="caja-gastos">—</div></div>
+            <div class="caja-tile"><div class="label">Neto</div><div class="valor" id="caja-neto">—</div></div>
+        </div>
+        <div id="caja-aviso"></div>
+
+        <div class="caja-layout">
+
+            <div>
+                <div class="form-card">
+                    <div class="section-title">Registrar venta</div>
+                    <input type="date" id="venta-fecha">
+                    <select id="venta-categoria"></select>
+                    <input id="venta-descripcion" placeholder="Descripción (ej: Kodak Portra 400)">
+                    <div style="display:flex;gap:8px">
+                        <input id="venta-cantidad" type="number" min="1" step="1" value="1" placeholder="Cant." style="width:80px" oninput="previewVenta()">
+                        <input id="venta-precio" type="number" min="0" step="any" placeholder="Precio unitario" oninput="previewVenta()">
+                    </div>
+                    <select id="venta-medio"></select>
+                    <div class="caja-total-preview" id="venta-preview"></div>
+                    <button class="btn-create" onclick="registrarMovimiento('ingreso')">Registrar venta</button>
+                </div>
+
+                <div class="form-card">
+                    <div class="section-title">Registrar gasto</div>
+                    <input type="date" id="gasto-fecha">
+                    <select id="gasto-categoria"></select>
+                    <input id="gasto-descripcion" placeholder="Descripción (ej: Kit C41 5L)">
+                    <input id="gasto-precio" type="number" min="0" step="any" placeholder="Monto">
+                    <select id="gasto-medio"></select>
+                    <button class="btn-create" onclick="registrarMovimiento('gasto')">Registrar gasto</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="caja-desglose" id="caja-desglose"></div>
+                <div class="section-title">Movimientos</div>
+                <div class="caja-tabla-wrap">
+                    <table class="caja-tabla">
+                        <thead><tr><th>Fecha</th><th>Origen</th><th>Descripción</th><th>Medio</th><th class="monto">Monto</th><th></th></tr></thead>
+                        <tbody id="caja-movimientos"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
 </div>
 
 <script>
@@ -780,7 +1017,8 @@ function showTab(name, el) {
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"))
     document.getElementById("panel-" + name).classList.add("active")
     if (el) el.classList.add("active")
-    if (name === "precios")     loadPrecios()
+    if (name === "precios")     { loadPrecios(); loadPreciosRollosForm() }
+    if (name === "caja")        initCaja()
     if (name === "impresiones") loadImpresiones()
     if (name === "talleres")    loadTalleresPanel()
     if (name === "servicios")   loadServicios()
@@ -816,6 +1054,7 @@ async function createOrder() {
         roll:          document.getElementById("roll").value,
         process:       document.getElementById("process").value,
         quality:       document.getElementById("quality").value,
+        total:         document.getElementById("precio-rollo").value,
         delivery_date: document.getElementById("delivery").value
     };
 
@@ -825,6 +1064,7 @@ async function createOrder() {
         body: JSON.stringify(body)
     });
     const data = await res.json();
+    if (!res.ok) { alert(data.error || "Error al crear la orden"); return; }
 
     document.getElementById("order-result").innerHTML = `
         <div class="result-badge">
@@ -835,7 +1075,33 @@ async function createOrder() {
 
     ["twin","name","email","phone","roll"].forEach(id => document.getElementById(id).value = "");
     document.getElementById("delivery").valueAsDate = fechaEntregaDefault();
+    completarPrecioRollo();
     loadOrders();
+}
+
+/* PRECIOS DE ROLLOS — se piden una vez y se usan para completar el precio
+   al cargar una orden. 0 en la lista = sin precio configurado. */
+let preciosRollos = null;
+
+async function cargarPreciosRollos() {
+    try {
+        const res = await fetch("/api/precios/rollos");
+        if (res.ok) preciosRollos = await res.json();
+    } catch {}
+}
+
+function completarPrecioRollo() {
+    const p = preciosRollos?.[document.getElementById("process").value]?.[document.getElementById("quality").value];
+    document.getElementById("precio-rollo").value = p ? p : "";
+}
+
+/* MEDIOS DE PAGO (para la tarjeta de rollo y la Caja) */
+const MEDIOS_PAGO = ["EFECTIVO", "TRANSFERENCIA", "TARJETA", "MERCADOPAGO"];
+const MEDIO_LABEL = { EFECTIVO: "Efectivo", TRANSFERENCIA: "Transferencia", TARJETA: "Tarjeta", MERCADOPAGO: "MercadoPago", SIN_ESPECIFICAR: "Sin especificar" };
+
+function formatoPlata(n) {
+    const v = Number(n || 0);
+    return (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("es-UY", { maximumFractionDigits: 2 });
 }
 
 async function loadOrders() {
@@ -866,10 +1132,17 @@ async function loadOrders() {
                 <div class="meta-row"><span class="meta-label">Proceso</span><span class="meta-value">${esc(order.film.process)}</span></div>
                 <div class="meta-row"><span class="meta-label">Calidad</span><span class="meta-value">${esc(order.film.quality)}</span></div>
                 <div class="meta-row"><span class="meta-label">Entrega</span><span class="meta-value">${esc(order.delivery_date || "—")}</span></div>
-                <div class="meta-row"><span class="meta-label">Pago</span><span class="meta-value payment-${order.payment_status}">${order.payment_status}</span></div>
+                <div class="meta-row"><span class="meta-label">Precio</span>${typeof order.total === "number" ? `<span class="meta-value">${formatoPlata(order.total)}</span>` : `<span class="meta-value payment-UNPAID">Sin precio</span>`}</div>
+                <div class="meta-row"><span class="meta-label">Pago</span><span class="meta-value payment-${order.payment_status}">${order.payment_status}${order.payment_status === "PAID" && order.medio_pago ? ` · ${MEDIO_LABEL[order.medio_pago] || order.medio_pago}` : ""}</span></div>
                 ${order.scan_link ? `<div class="meta-row"><span class="meta-label">Scans</span><a class="scan-link" href="${order.scan_link}" target="_blank">Descargar ZIP</a></div>` : ""}
             </div>
             <div class="order-controls">
+                <div class="control-row">
+                    <input id="total-${order.public_code}" class="control-input" type="number" min="0" step="any" placeholder="Precio" value="${typeof order.total === "number" ? order.total : ""}">
+                    <select id="medio-${order.public_code}">
+                        ${MEDIOS_PAGO.map(m => `<option value="${m}" ${(order.medio_pago || "EFECTIVO")===m?"selected":""}>${MEDIO_LABEL[m]}</option>`).join("")}
+                    </select>
+                </div>
                 <div class="control-row">
                     <select id="payment-${order.public_code}">
                         ${paymentStatuses.map(s => `<option value="${s}" ${order.payment_status===s?"selected":""}>${s}</option>`).join("")}
@@ -895,7 +1168,12 @@ async function updateStatus(code) {
 
 async function updatePayment(code) {
     const payment_status = document.getElementById(`payment-${code}`).value;
-    await fetch(`/api/orders/${code}/payment`, { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({payment_status}) });
+    const medio_pago     = document.getElementById(`medio-${code}`).value;
+    const total          = document.getElementById(`total-${code}`).value;
+    if (payment_status === "PAID" && total === "" &&
+        !confirm("La orden no tiene precio: va a contar $0 en la Caja. ¿Marcarla como pagada igual?")) return;
+    const res  = await fetch(`/api/orders/${code}/payment`, { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ payment_status, medio_pago, total }) });
+    if (!res.ok) { const data = await res.json().catch(() => ({})); alert(data.error || "Error al actualizar el pago"); return; }
     loadOrders();
 }
 
@@ -1290,7 +1568,17 @@ async function loadTalleresPanel() {
     await loadTallerConfig(talleres)
 }
 
-const tallerPaymentStatuses = ["UNPAID", "PAID_CASH"]
+// PAID_CASH = cobrado fuera de MP; el medio (efectivo o transferencia) va
+// aparte para que la Caja los distinga.
+const tallerPaymentOptions = [
+    { value: "UNPAID",                  label: "UNPAID" },
+    { value: "PAID_CASH|EFECTIVO",      label: "PAID (EFECTIVO)" },
+    { value: "PAID_CASH|TRANSFERENCIA", label: "PAID (TRANSFERENCIA)" }
+]
+
+function opcionPagoTaller(o) {
+    return o.payment_status === "PAID_CASH" ? `PAID_CASH|${o.medio_pago || "EFECTIVO"}` : o.payment_status
+}
 
 async function loadTallerInscripciones(talleresDisponibles) {
     const ordenesRes = await fetch("/api/orders?tipo=taller")
@@ -1332,7 +1620,7 @@ async function loadTallerInscripciones(talleresDisponibles) {
                 ${o.payment_status !== "PAID" ? `
                 <div class="control-row">
                     <select id="taller-payment-${o.id}">
-                        ${tallerPaymentStatuses.map(s => `<option value="${s}" ${o.payment_status===s?"selected":""}>${s === "PAID_CASH" ? "PAID (CASH)" : s}</option>`).join("")}
+                        ${tallerPaymentOptions.map(op => `<option value="${op.value}" ${opcionPagoTaller(o)===op.value?"selected":""}>${op.label}</option>`).join("")}
                     </select>
                     <button class="btn-update" onclick="updateTallerPayment('${o.id}')">Pago manual</button>
                 </div>
@@ -1374,11 +1662,11 @@ async function verificarPagoTaller(id) {
 }
 
 async function updateTallerPayment(id) {
-    const payment_status = document.getElementById(`taller-payment-${id}`).value
+    const [payment_status, medio_pago] = document.getElementById(`taller-payment-${id}`).value.split("|")
     const res  = await fetch(`/api/talleres/${id}/payment`, {
         method:  "PUT",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ payment_status })
+        body:    JSON.stringify({ payment_status, medio_pago })
     })
     const data = await res.json()
     if (!res.ok) { alert(data.error || "Error al actualizar el pago"); return }
@@ -1683,8 +1971,207 @@ async function verificarPagoServicio(id) {
     loadServicios()
 }
 
+/* PRECIOS DE ROLLOS (pestaña Precios) */
+const PROCESOS_ROLLO  = { BW: "BW — Blanco y Negro", C41: "C41 — Color", ECN2: "ECN-2 — Cine" }
+const CALIDADES_ROLLO = ["JPG", "TIFF"]
+
+async function loadPreciosRollosForm() {
+    const fields = document.getElementById("precios-rollos-fields")
+    await cargarPreciosRollos()
+    if (!preciosRollos) {
+        fields.innerHTML = `<div style="font-size:12px;color:#c0392b">Error cargando precios de revelado</div>`
+        return
+    }
+    fields.innerHTML = Object.entries(PROCESOS_ROLLO).map(([p, label]) => `
+        <div style="margin-bottom:16px">
+            <div class="section-title" style="margin-bottom:6px">${label}</div>
+            <div style="display:flex;gap:10px">
+                ${CALIDADES_ROLLO.map(c => `
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                        <span style="font-size:10px;letter-spacing:1px;text-transform:uppercase;opacity:.5">${c}</span>
+                        <input id="rollo-${p}-${c}" type="number" min="0" step="any" value="${preciosRollos[p]?.[c] ?? 0}"
+                            style="width:110px;border:1px solid #e0e0e0;padding:10px 12px;font-size:14px;outline:none">
+                    </div>`).join("")}
+            </div>
+        </div>`).join("")
+}
+
+async function guardarPreciosRollos() {
+    const precios = {}
+    for (const p of Object.keys(PROCESOS_ROLLO)) {
+        precios[p] = {}
+        for (const c of CALIDADES_ROLLO) {
+            const raw = document.getElementById(`rollo-${p}-${c}`).value
+            const v   = raw === "" ? 0 : Number(raw)
+            if (!Number.isFinite(v) || v < 0) { alert(`Precio inválido para ${p} ${c}`); return }
+            precios[p][c] = v
+        }
+    }
+    const res    = await fetch("/api/precios/rollos", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(precios) })
+    const result = document.getElementById("precios-rollos-result")
+    if (res.ok) {
+        preciosRollos = await res.json()
+        completarPrecioRollo()
+        result.textContent = "✓ Precios guardados"
+        result.style.color = "#2a8a3e"
+        setTimeout(() => result.textContent = "", 3000)
+    } else {
+        result.textContent = "Error al guardar"
+        result.style.color = "#c0392b"
+    }
+}
+
+/* CAJA */
+let cajaConfig = null
+let cajaUltima = null   // última respuesta, para exportar a CSV
+
+// YYYY-MM-DD en la hora local del navegador (sv-SE usa ese formato)
+const fechaLocal = (d = new Date()) => d.toLocaleDateString("sv-SE")
+
+async function initCaja() {
+    if (!cajaConfig) {
+        cajaConfig = await fetch("/api/caja/config").then(r => r.json())
+        const opciones = obj => Object.entries(obj).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")
+        const medios   = cajaConfig.medios_pago.map(m => `<option value="${m}">${MEDIO_LABEL[m] || m}</option>`).join("")
+        document.getElementById("venta-categoria").innerHTML = opciones(cajaConfig.categorias_ingreso)
+        document.getElementById("gasto-categoria").innerHTML = opciones(cajaConfig.categorias_gasto)
+        document.getElementById("venta-medio").innerHTML = medios
+        document.getElementById("gasto-medio").innerHTML = medios
+        document.getElementById("venta-fecha").value = fechaLocal()
+        document.getElementById("gasto-fecha").value = fechaLocal()
+        cajaPeriodo("mes")
+        return
+    }
+    loadCaja()
+}
+
+function cajaPeriodo(cual) {
+    const hoy = new Date()
+    let desde, hasta
+    if (cual === "hoy") {
+        desde = hasta = fechaLocal(hoy)
+    } else if (cual === "mes") {
+        desde = fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1))
+        hasta = fechaLocal(hoy)
+    } else {
+        desde = fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1))
+        hasta = fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 0))
+    }
+    document.getElementById("caja-desde").value = desde
+    document.getElementById("caja-hasta").value = hasta
+    loadCaja()
+}
+
+async function loadCaja() {
+    const desde = document.getElementById("caja-desde").value
+    const hasta = document.getElementById("caja-hasta").value
+    const res   = await fetch(`/api/caja?desde=${desde}&hasta=${hasta}`)
+    const data  = await res.json()
+    if (!res.ok) { alert(data.error || "Error cargando la caja"); return }
+    cajaUltima = data
+
+    const r = data.resumen
+    document.getElementById("caja-ingresos").textContent = formatoPlata(r.ingresos)
+    document.getElementById("caja-gastos").textContent   = formatoPlata(r.gastos)
+    const neto = document.getElementById("caja-neto")
+    neto.textContent = formatoPlata(r.neto)
+    neto.style.color = r.neto < 0 ? "#c0392b" : ""
+
+    document.getElementById("caja-aviso").innerHTML = data.rollos_sin_precio
+        ? `<div class="caja-aviso">⚠ ${data.rollos_sin_precio} orden(es) de rollo cobrada(s) en este período no tienen precio y cuentan $0. Cargales el precio desde la pestaña Órdenes.</div>`
+        : ""
+
+    const bloque = (titulo, obj, labels = {}) => {
+        const filas = Object.entries(obj).sort((a, b) => b[1] - a[1])
+        return `<div>
+            <div class="section-title" style="margin-bottom:10px">${titulo}</div>
+            ${filas.length
+                ? filas.map(([k, v]) => `<div class="meta-row"><span>${esc(labels[k] || k)}</span><span class="meta-value">${formatoPlata(v)}</span></div>`).join("")
+                : `<div style="font-size:12px;opacity:.35">—</div>`}
+        </div>`
+    }
+    document.getElementById("caja-desglose").innerHTML =
+        bloque("Ingresos por origen", r.por_origen) +
+        bloque("Ingresos por medio", r.por_medio, MEDIO_LABEL) +
+        bloque("Gastos por categoría", r.gastos_por_categoria)
+
+    const tbody = document.getElementById("caja-movimientos")
+    if (data.movimientos.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6"><div class="empty" style="padding:40px 0">Sin movimientos en este período</div></td></tr>`
+        return
+    }
+    tbody.innerHTML = data.movimientos.map(m => `
+        <tr>
+            <td class="nowrap">${m.fecha.split("-").reverse().join("/")}</td>
+            <td class="nowrap">${esc(m.origen)}</td>
+            <td>${esc(m.descripcion)}${m.sin_precio ? ` <span class="sin-precio">sin precio</span>` : ""}</td>
+            <td class="nowrap">${esc(MEDIO_LABEL[m.medio_pago] || m.medio_pago)}</td>
+            <td class="monto ${m.tipo === "gasto" ? "gasto" : ""}">${m.tipo === "gasto" ? "−" : ""}${formatoPlata(m.monto)}</td>
+            <td>${m.manual ? `<button class="btn-quitar" title="Eliminar" onclick="eliminarMovimiento('${m.id}')">×</button>` : ""}</td>
+        </tr>`).join("")
+}
+
+function previewVenta() {
+    const cant   = Number(document.getElementById("venta-cantidad").value) || 0
+    const precio = Number(document.getElementById("venta-precio").value) || 0
+    document.getElementById("venta-preview").textContent = cant > 1 && precio > 0 ? `Total: ${formatoPlata(cant * precio)}` : ""
+}
+
+async function registrarMovimiento(tipo) {
+    const pre  = tipo === "gasto" ? "gasto" : "venta"
+    const body = {
+        tipo,
+        fecha:           document.getElementById(`${pre}-fecha`).value,
+        categoria:       document.getElementById(`${pre}-categoria`).value,
+        descripcion:     document.getElementById(`${pre}-descripcion`).value,
+        precio_unitario: document.getElementById(`${pre}-precio`).value,
+        cantidad:        tipo === "gasto" ? 1 : document.getElementById("venta-cantidad").value,
+        medio_pago:      document.getElementById(`${pre}-medio`).value
+    }
+    const res  = await fetch("/api/caja/movimientos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    const data = await res.json()
+    if (!res.ok) { alert(data.error || "Error al registrar"); return }
+
+    document.getElementById(`${pre}-descripcion`).value = ""
+    document.getElementById(`${pre}-precio`).value      = ""
+    if (tipo !== "gasto") { document.getElementById("venta-cantidad").value = 1; previewVenta() }
+    loadCaja()
+}
+
+async function eliminarMovimiento(id) {
+    if (!confirm("¿Eliminar este movimiento? Esta acción no se puede deshacer.")) return
+    const res = await fetch(`/api/caja/movimientos/${id}`, { method: "DELETE" })
+    if (!res.ok) { alert("Error al eliminar"); return }
+    loadCaja()
+}
+
+function exportarCajaCsv() {
+    if (!cajaUltima) return
+    // Las descripciones incluyen nombres que vienen de formularios públicos:
+    // un texto que empiece con = + - @ Excel lo ejecuta como fórmula, así
+    // que se le antepone ' (los montos son números y no pasan por acá).
+    const celda = v => {
+        let s = String(v ?? "")
+        if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s
+        return `"${s.replace(/"/g, '""')}"`
+    }
+    const filas = [["Fecha", "Tipo", "Origen", "Descripción", "Medio de pago", "Monto"]]
+    for (const m of cajaUltima.movimientos) {
+        filas.push([m.fecha, m.tipo, m.origen, m.descripcion, MEDIO_LABEL[m.medio_pago] || m.medio_pago, m.tipo === "gasto" ? -m.monto : m.monto])
+    }
+    // ";" como separador y BOM: así Excel en español lo abre en columnas y con tildes bien.
+    const csv  = "﻿" + filas.map(f => f.map(celda).join(";")).join("\r\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
+    const a    = document.createElement("a")
+    a.href     = URL.createObjectURL(blob)
+    a.download = `caja_${document.getElementById("caja-desde").value}_${document.getElementById("caja-hasta").value}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+}
+
 /* INIT */
 document.getElementById("delivery").valueAsDate = fechaEntregaDefault();
+cargarPreciosRollos().then(completarPrecioRollo);
 document.getElementById("bulk-status").innerHTML = statuses.map(s => `<option value="${s}">${s}</option>`).join("");
 loadOrders();
 
